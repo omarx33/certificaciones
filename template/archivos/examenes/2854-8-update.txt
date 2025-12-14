@@ -1,0 +1,65 @@
+DELIMITER // 
+
+CREATE TRIGGER trg_update_horas BEFORE UPDATE ON capacitacion_clase 
+
+FOR EACH ROW 
+
+BEGIN
+     DECLARE horas_laboradas TIME;
+     DECLARE horas_remuneradas TIME;
+     DECLARE existe INT;
+ 
+ 
+     IF  (NEW.CAPACITACION_ID != OLD.CAPACITACION_ID 
+              OR NEW.PROFESOR_ID != OLD.PROFESOR_ID
+              OR NEW.CAPACITACION_CLASE_HORA_INICIO != OLD.CAPACITACION_CLASE_HORA_INICIO
+              OR NEW.CAPACITACION_CLASE_HORA_FIN != OLD.CAPACITACION_CLASE_HORA_FIN 
+              OR NEW.CLASE_PAGADA != OLD.CLASE_PAGADA
+              ) THEN
+ 
+ 
+         SELECT SEC_TO_TIME(SUM(TIME_TO_SEC(TIMEDIFF(CAPACITACION_CLASE_HORA_FIN, CAPACITACION_CLASE_HORA_INICIO))))
+         INTO horas_laboradas
+         FROM capacitacion_clase
+         WHERE CAPACITACION_ID = NEW.CAPACITACION_ID
+           AND PROFESOR_ID = NEW.PROFESOR_ID
+           AND CAPACITACION_CLASE_ESTADO IN (1, 3,5);
+ 
+        
+    
+               SELECT SEC_TO_TIME(SUM(
+             CASE 
+                  WHEN CLASE_PAGADA = 'SI' THEN TIME_TO_SEC(TIMEDIFF(CAPACITACION_CLASE_HORA_FIN, CAPACITACION_CLASE_HORA_INICIO))
+                 ELSE 0
+             END
+         )) INTO horas_remuneradas
+       
+         FROM capacitacion_clase
+         WHERE CAPACITACION_ID = NEW.CAPACITACION_ID
+          AND PROFESOR_ID = NEW.PROFESOR_ID
+           AND CAPACITACION_CLASE_ESTADO IN (1, 3,5);
+           
+ 
+      
+         SELECT COUNT(*)
+         INTO existe
+         FROM capacitacion_docente
+         WHERE CAPACITACION_ID = NEW.CAPACITACION_ID
+           AND PERSONA_ID = NEW.PROFESOR_ID;
+ 
+      
+         IF existe > 0 THEN
+             UPDATE capacitacion_docente
+             SET HORAS_LABORADAS = horas_laboradas,
+                 HORAS_REMUNERADAS = horas_remuneradas,
+                  TEXTO = CONCAT(NEW.CAPACITACION_ID, ' / ', NEW.PROFESOR_ID, ' / ', horas_remuneradas, ' / ', horas_laboradas)
+             WHERE CAPACITACION_ID = NEW.CAPACITACION_ID
+               AND PERSONA_ID = NEW.PROFESOR_ID;
+         END IF;
+     END IF;
+ END
+
+
+// 
+
+DELIMITER ; 
